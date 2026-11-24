@@ -28,50 +28,41 @@
 - **Аутентификация**: JWT Bearer + BCrypt
 - **Frontend**: HTML + CSS + vanilla JavaScript (без сборки), раздаётся из `src/wwwroot`
 - **Документация API**: Swagger UI
-- **Docker**: `Dockerfile` + `docker-compose.yml` (API + MongoDB)
+- **Микросервисы**: `AuthService`, `CoursesService`, `NotificationsService` и `ApiGateway` на YARP
+- **Docker**: `Dockerfile.service` + `docker-compose.yml` (шлюз, сервисы и MongoDB)
 
 ---
 
 ## Быстрый запуск
 
-### Вариант 1. Docker Compose (рекомендуется)
+### Docker Compose (рекомендуется)
 
 ```bash
 docker compose up --build
 ```
 
-- API и фронтенд: <http://localhost:8080>
-- Swagger: <http://localhost:8080/swagger>
-- MongoDB: `localhost:27017` (контейнер `mongo`, том `mongo-data`)
+- Шлюз, API и фронтенд: <http://localhost:8080>
+- Наружу открыт только порт шлюза; сервисы и MongoDB остаются внутри сети compose.
+- БД изолированы: `LmsAuth`, `LmsCourses`, `LmsNotifications`.
+- Swagger каждого сервиса доступен на его внутреннем порту по пути `/swagger`.
 
-### Вариант 2. Локально
+Ключи и настройки берутся из `.env`: `JWT_SECRET_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`,
+`JWT_EXPIRY_DAYS`, `INTERNAL_API_KEY`, `SEED_*`.
 
-1. Запустите MongoDB на `localhost:27017` (локально или контейнером):
+### Локально
 
-   ```bash
-   docker run -d --name lms-mongo -p 27017:27017 mongo:7
-   ```
+Запустите MongoDB и сервисы по одному, каждый на своём порту:
 
-2. Запустите API:
+| Сервис | Порт |
+| --- | --- |
+| `AuthService` | 5081 |
+| `CoursesService` | 5082 |
+| `NotificationsService` | 5083 |
+| `ApiGateway` | 5080 |
 
-   ```bash
-   cd src
-   dotnet run
-   ```
-
-3. Откройте <http://localhost:5221> (порт из `launchSettings.json`) или Swagger `/swagger`.
-
-Строка подключения и имя БД задаются в `src/appsettings.json`:
-
-```json
-"MongoDb": {
-  "ConnectionString": "mongodb://localhost:27017",
-  "DatabaseName": "LmsPlatform"
-}
-```
-
-Переменные окружения Docker Compose переопределяют их через `MongoDb__ConnectionString` и
-`MongoDb__DatabaseName`.
+Адреса кластеров шлюза задаются в `src/ApiGateway/appsettings.json`, адреса зависимостей —
+в настройках `Services:*` сервисов. Межсервисные запросы защищены заголовком
+`X-Internal-ApiKey` (`INTERNAL_API_KEY`).
 
 ---
 
@@ -99,21 +90,16 @@ docker compose up --build
 ```text
 abobys/
 ├── src/
-│   ├── Program.cs                     # JWT, Swagger, статика и запуск приложения
-│   ├── Models.cs                      # модели, enum-ы и request-классы
-│   ├── Api.cs                         # Db, сидер и все эндпоинты
-│   ├── wwwroot/                       # фронтенд
-│   │   ├── index.html
-│   │   ├── login.html
-│   │   ├── courses.html
-│   │   ├── course.html
-│   │   ├── admin.html
-│   │   ├── css/site.css
-│   │   └── js/app.js
-│   ├── appsettings.json
-│   └── LmsPlatform.csproj
+│   ├── AuthService/                   # пользователи, роли, JWT, админка
+│   ├── CoursesService/                # курсы, зачисления, задания, решения
+│   ├── NotificationsService/          # уведомления и внутренний API создания
+│   ├── ApiGateway/                    # YARP + статика wwwroot
+│   ├── wwwroot/                       # фронтенд (5 страниц, CSS, JS)
+│   └── LmsPlatform.csproj             # старый монолит (для сравнения)
+├── LmsPlatform.slnx
 ├── docker-compose.yml
-├── Dockerfile
+├── Dockerfile.service                 # образ для всех 4 сервисов
+├── Dockerfile                         # образ монолита
 ├── .env
 └── README.md
 ```
@@ -130,6 +116,11 @@ abobys/
 | `enrollments` | Записи на курсы + `progressPercentage` |
 | `submissions` | Решения студентов, одна запись на пару (задание, студент) |
 | `notifications` | Уведомления пользователей, дедлайны |
+
+Коллекции распределены по БД: `users`/`roles` — `LmsAuth`, `courses`/`enrollments`/`submissions` —
+`LmsCourses`, `notifications` — `LmsNotifications`. Сервисы не обращаются к чужим коллекциям:
+имена и роли пользователей приходят по HTTP из AuthService, уведомления создаются через
+внутренний API NotificationsService.
 
 Индексы создаются при старте: уникальный email, уникальная пара `userId + courseId` для
 зачислений и уникальная пара `assignmentId + studentId` для решений.
@@ -207,7 +198,7 @@ abobys/
 
 ## Фронтенд
 
-Фронтенд лежит в `src/wwwroot` и раздаётся тем же приложением:
+Фронтенд лежит в `src/wwwroot` и раздаётся ApiGateway:
 
 | Страница | Назначение |
 | --- | --- |
@@ -232,7 +223,7 @@ JWT хранится в `localStorage`, запросы идут на тот же
 
 ## Особенности реализации
 
-- Бэкенд собран на Minimal API: `Program.cs`, `Models.cs` и `Api.cs`.
+- Бэкенд собран на Minimal API и разделён на сервисы по доменам.
 - Все эндпоинты находятся в группе `/api`.
 - Enum-ы передаются в JSON строками (`Student`, `Published`, `Solved`).
 - Доступ проверяется стандартными средствами ASP.NET Core: JWT Bearer и роли.

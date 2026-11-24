@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json.Serialization;
-using LmsPlatform;
+using LmsPlatform.Data;
+using LmsPlatform.Endpoints;
+using LmsPlatform.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -13,6 +15,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 builder.Services.AddSingleton<Db>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<CourseProgressService>();
 
 var key = builder.Configuration["Jwt:SigningKey"]!;
 
@@ -85,10 +90,10 @@ var api = app.MapGroup("/api");
 
 api.MapGet("/health", () => Results.Ok(new { status = "ok", time = DateTime.UtcNow }));
 
-Api.MapAuth(api);
-Api.MapNotifications(api);
-Api.MapCourses(api);
-Api.MapAdmin(api);
+AuthEndpoints.MapAuth(api);
+NotificationEndpoints.MapNotifications(api);
+CourseEndpoints.MapCourses(api);
+AdminEndpoints.MapAdmin(api);
 
 using (var scope = app.Services.CreateScope())
 {

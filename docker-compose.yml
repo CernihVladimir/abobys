@@ -2,8 +2,6 @@ services:
   mongo:
     image: mongo:7
     restart: unless-stopped
-    ports:
-      - "27017:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -12,21 +10,108 @@ services:
       timeout: 5s
       retries: 12
 
-  api:
-    build: .
+  authservice:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        PROJECT: AuthService/AuthService.csproj
+        DLL: AuthService.dll
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      MongoDb__ConnectionString: mongodb://mongo:27017
+      MongoDb__DatabaseName: LmsAuth
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE}
+      JWT_EXPIRY_DAYS: ${JWT_EXPIRY_DAYS}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD}
+      Seed__DemoData: ${SEED_DEMO_DATA}
+      Services__Courses: http://courseservice:8080/
+      Services__Notifications: http://notificationsservice:8080/
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  notificationsservice:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        PROJECT: NotificationsService/NotificationsService.csproj
+        DLL: NotificationsService.dll
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      MongoDb__ConnectionString: mongodb://mongo:27017
+      MongoDb__DatabaseName: LmsNotifications
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  courseservice:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        PROJECT: CoursesService/CoursesService.csproj
+        DLL: CoursesService.dll
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      MongoDb__ConnectionString: mongodb://mongo:27017
+      MongoDb__DatabaseName: LmsCourses
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ISSUER: ${JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      Seed__DemoData: ${SEED_DEMO_DATA}
+      Services__Auth: http://authservice:8080/
+      Services__Notifications: http://notificationsservice:8080/
+    depends_on:
+      mongo:
+        condition: service_healthy
+      authservice:
+        condition: service_started
+      notificationsservice:
+        condition: service_started
+
+  apigateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        PROJECT: ApiGateway/ApiGateway.csproj
+        DLL: ApiGateway.dll
     restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      MongoDb__ConnectionString: mongodb://mongo:27017
-      MongoDb__DatabaseName: LmsPlatform
-      Seed__AdminEmail: admin@lms.local
-      Seed__AdminPassword: Admin123!
-      Seed__DemoData: "true"
+      ASPNETCORE_URLS: http://+:8080
+      StaticRoot: /app/wwwroot
+      ReverseProxy__Clusters__auth__Destinations__primary__Address: http://authservice:8080/
+      ReverseProxy__Clusters__courses__Destinations__primary__Address: http://courseservice:8080/
+      ReverseProxy__Clusters__notifications__Destinations__primary__Address: http://notificationsservice:8080/
     depends_on:
-      mongo:
-        condition: service_healthy
+      authservice:
+        condition: service_started
+      courseservice:
+        condition: service_started
+      notificationsservice:
+        condition: service_started
 
 volumes:
   mongo-data:

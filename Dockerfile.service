@@ -1,0 +1,24 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG PROJECT
+WORKDIR /app
+
+COPY src/*.csproj ./src/
+COPY src/AuthService/*.csproj ./src/AuthService/
+COPY src/CoursesService/*.csproj ./src/CoursesService/
+COPY src/NotificationsService/*.csproj ./src/NotificationsService/
+COPY src/ApiGateway/*.csproj ./src/ApiGateway/
+RUN dotnet restore ./src/${PROJECT}
+
+COPY src/ ./src/
+RUN dotnet publish ./src/${PROJECT} -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
+ARG DLL
+ENV APP_DLL=${DLL}
+WORKDIR /app
+COPY --from=build /app/publish .
+COPY src/wwwroot ./wwwroot
+
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT dotnet ${APP_DLL}
