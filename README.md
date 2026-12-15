@@ -94,12 +94,10 @@ abobys/
 │   ├── CoursesService/                # курсы, зачисления, задания, решения
 │   ├── NotificationsService/          # уведомления и внутренний API создания
 │   ├── ApiGateway/                    # YARP + статика wwwroot
-│   ├── wwwroot/                       # фронтенд (5 страниц, CSS, JS)
-│   └── LmsPlatform.csproj             # старый монолит (для сравнения)
+│   └── wwwroot/                       # фронтенд (5 страниц, CSS, JS)
 ├── LmsPlatform.slnx
 ├── docker-compose.yml
 ├── Dockerfile.service                 # образ для всех 4 сервисов
-├── Dockerfile                         # образ монолита
 ├── .env
 └── README.md
 ```

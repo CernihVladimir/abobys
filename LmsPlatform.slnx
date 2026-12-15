@@ -3,7 +3,6 @@
     <Project Path="src/ApiGateway/ApiGateway.csproj" />
     <Project Path="src/AuthService/AuthService.csproj" />
     <Project Path="src/CoursesService/CoursesService.csproj" />
-    <Project Path="src/LmsPlatform.csproj" />
     <Project Path="src/NotificationsService/NotificationsService.csproj" />
   </Folder>
 </Solution>

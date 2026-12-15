@@ -1,10 +1,34 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using LmsPlatform.AuthService;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using Prometheus;
+using Serilog;
+using Serilog.Events;
+using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Serilog: структурированные JSON-логи в stdout
+var logLevel = Enum.TryParse<LogEventLevel>(
+    Environment.GetEnvironmentVariable("LOG_LEVEL"), true, out var parsedLevel)
+        ? parsedLevel
+        : LogEventLevel.Information;
+
+builder.Host.UseSerilog((context, configuration) => configuration
+    .MinimumLevel.Is(logLevel)
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Service", "auth")
+    .Enrich.WithProperty("Environment", context.HostingEnvironment.EnvironmentName)
+    .WriteTo.Console(new CompactJsonFormatter()));
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<CorrelationIdHandler>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -32,29 +56,55 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        var key = context.User?.Identity?.IsAuthenticated == true
+            ? context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "auth"
+            : context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 100,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<Db>();
 builder.Services.AddScoped<JwtTokenService>();
 
 builder.Services.AddHttpClient<NotificationClient>(client =>
-    client.BaseAddress = new Uri(builder.Configuration["Services:Notifications"] ?? "http://localhost:5083/"));
+    client.BaseAddress = new Uri(builder.Configuration["Services:Notifications"] ?? "http://localhost:5083/"))
+    .AddHttpMessageHandler<CorrelationIdHandler>();
 
 builder.Services.AddHttpClient<CourseClient>(client =>
-    client.BaseAddress = new Uri(builder.Configuration["Services:Courses"] ?? "http://localhost:5082/"));
+    client.BaseAddress = new Uri(builder.Configuration["Services:Courses"] ?? "http://localhost:5082/"))
+    .AddHttpMessageHandler<CorrelationIdHandler>();
 
 var app = builder.Build();
+
+app.UseCorrelationId();
 
 app.UseSwagger();
 app.UseSwaggerUI(options => options.RoutePrefix = "swagger");
 
+app.UseSerilogRequestLogging();
+app.UseHttpMetrics();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 var api = app.MapGroup("/api");
 
 api.MapGet("/health", () => Results.Ok(new { service = "auth", status = "ok" }));
 AuthEndpoints.MapAuth(api);
+app.MapMetrics("/metrics");
 
 using (var scope = app.Services.CreateScope())
 {

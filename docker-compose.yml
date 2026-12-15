@@ -22,6 +22,7 @@ services:
       - "8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
+      LOG_LEVEL: Information
       MongoDb__ConnectionString: mongodb://mongo:27017
       MongoDb__DatabaseName: LmsAuth
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
@@ -50,6 +51,7 @@ services:
       - "8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
+      LOG_LEVEL: Information
       MongoDb__ConnectionString: mongodb://mongo:27017
       MongoDb__DatabaseName: LmsNotifications
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
@@ -72,6 +74,7 @@ services:
       - "8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
+      LOG_LEVEL: Information
       MongoDb__ConnectionString: mongodb://mongo:27017
       MongoDb__DatabaseName: LmsCourses
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
@@ -101,6 +104,7 @@ services:
       - "8080:8080"
     environment:
       ASPNETCORE_URLS: http://+:8080
+      LOG_LEVEL: Information
       StaticRoot: /app/wwwroot
       ReverseProxy__Clusters__auth__Destinations__primary__Address: http://authservice:8080/
       ReverseProxy__Clusters__courses__Destinations__primary__Address: http://courseservice:8080/
